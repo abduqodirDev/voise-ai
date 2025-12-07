@@ -46,8 +46,18 @@ class TTSService:
             with torch.no_grad():
                 output = self.model(**inputs).waveform
 
+
+            # Agar model Tensor qaytarsa to‘g‘ri ishlaydi
+            if isinstance(output, torch.Tensor):
+                audio_tensor = output
+            else:
+                raise Exception("Unexpected model output format — Tensor emas!")
+
             # Convert to numpy
-            audio_data = output.cpu().numpy().squeeze()
+            audio_data = audio_tensor.cpu().numpy().squeeze()
+
+            # Convert to numpy
+            # audio_data = output.cpu().numpy().squeeze()
             
             # Normalize audio
             audio_data = audio_data / np.max(np.abs(audio_data))
