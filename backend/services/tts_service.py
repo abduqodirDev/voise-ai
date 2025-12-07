@@ -30,9 +30,8 @@ class TTSService:
         Generates audio from text and returns base64 encoded WAV string.
         Uses in-memory cache to speed up repeated requests.
         """
-        # Check cache first
+        # Cache tekshirish
         if text in self.audio_cache:
-            # print(f"[TTS CACHE HIT] {text[:30]}...") # Removed to prevent encoding errors
             return self.audio_cache[text]
 
         self._load_model()
@@ -44,41 +43,49 @@ class TTSService:
             inputs = inputs.to(self.device)
 
             with torch.no_grad():
-                output = self.model(**inputs).waveform
+                output = self.model(**inputs)  # ❗ endi .waveform YO'Q bu yerda
 
-
-            # Agar model Tensor qaytarsa to‘g‘ri ishlaydi
-            if isinstance(output, torch.Tensor):
+            # VITS model: VitsModelOutput obyekt bo'lishi mumkin
+            # 1) waveform atributi bo'lsa – undan foydalanamiz
+            if hasattr(output, "waveform"):
+                audio_tensor = output.waveform
+            # 2) Aks holda, agar to'g'ridan-to'g'ri Tensor bo'lsa
+            elif isinstance(output, torch.Tensor):
                 audio_tensor = output
             else:
-                raise Exception("Unexpected model output format — Tensor emas!")
+                raise Exception(f"Unsupported model output: {type(output)}")
 
             # Convert to numpy
             audio_data = audio_tensor.cpu().numpy().squeeze()
 
-            # Convert to numpy
-            # audio_data = output.cpu().numpy().squeeze()
-            
             # Normalize audio
-            audio_data = audio_data / np.max(np.abs(audio_data))
-            
+            max_val = np.max(np.abs(audio_data))
+            if max_val == 0:
+                raise Exception("Silent audio (all zeros), cannot normalize.")
+            audio_data = audio_data / max_val
+
             # Convert to 16-bit PCM
             audio_data_int16 = (audio_data * 32767).astype(np.int16)
-            
+
             # Save to in-memory buffer
             buffer = io.BytesIO()
-            scipy.io.wavfile.write(buffer, rate=self.model.config.sampling_rate, data=audio_data_int16)
-            
+            scipy.io.wavfile.write(
+                buffer,
+                rate=self.model.config.sampling_rate,
+                data=audio_data_int16
+            )
+
             # Encode to base64
             audio_base64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
-            
-            # Store in cache (limit size if needed, but for now keep simple)
+
+            # Cachega saqlash
             self.audio_cache[text] = audio_base64
-            
+
             return audio_base64
-            
+
         except Exception as e:
             print(f"Error generating audio: {e}")
             return None
+
 
 tts_service = TTSService()
